@@ -14,23 +14,20 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../../App";
 import { RouteProp, useRoute } from "@react-navigation/native";
 
-type DetalhesRouteProp = RouteProp<RootStackParamList, "NovaCategoria">;
+type DetalhesRouteProp = RouteProp<RootStackParamList, "NovoProduto">;
 
-export default function CategoriasNovas() {
+export default function ProdutosNovos() {
   return (
     <View style={styles.container}>
       <TextInput
-        placeholder="Digite o nome da categoria"
+        placeholder="Digite o nome do produto"
         style={styles.textName}
       ></TextInput>
-
-    <TouchableOpacity style={styles.buttonSave}>
-       <Text style={styles.textSave}>Salvar</Text>
-   </TouchableOpacity>;
-
+      <TouchableOpacity style={styles.buttonSave}>
+        <Text style={styles.textSave}>Salvar</Text>
+      </TouchableOpacity>
     </View>
   );
- 
 }
 
 const styles = StyleSheet.create({
@@ -57,16 +54,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginLeft: "25%",
-    marginTop: "80%",
+    marginTop: "60%"
   },
-   buttonSave: {
+  buttonSave: {
     backgroundColor: "#6200ee",
     paddingHorizontal: 15,
     paddingVertical: 8,
     borderRadius: 8,
     width: "50%",
     justifyContent: "center",
-    alignItems: "center",
+    alignItems: "center"
   },
   textSave: {
     color: "white",

@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   button: {
-    backgroundColor: "#35ff35",
+    backgroundColor: "#1ab5f1",
     width: "85%",
     height: 48, 
     borderRadius: 5,

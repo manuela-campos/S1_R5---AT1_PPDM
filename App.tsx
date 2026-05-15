@@ -3,14 +3,15 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import Home from "./src/screens/Home";
 import Produtos from "./src/screens/Produtos";
 import Categorias from "./src/screens/Categorias";
-import { Categoria } from "./src/screens/Categorias"; 
-import CategoriasNovas from "./src/screens/NovaCategoria";
+import ProdutosNovos from "./src/screens/NovoProduto";
+import NovoProduto from "./src/screens/NovoProduto"
+
 
 export type RootStackParamList = {
   Home: undefined;
   Produtos: undefined;
   Categorias: undefined;
-  NovaCategoria: undefined;
+  NovoProduto: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -25,8 +26,7 @@ export default function App() {
         />
         <Stack.Screen name="Produtos" component={Produtos} />
         <Stack.Screen name="Categorias" component={Categorias}/>
-        <Stack.Screen name="NovaCategoria" component={CategoriasNovas}/>
-
+        <Stack.Screen name="NovoProduto" component={ProdutosNovos}/>
       </Stack.Navigator>
     </NavigationContainer>
   );

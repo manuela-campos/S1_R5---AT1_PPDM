@@ -28,10 +28,10 @@ export type Produto = {
 type Quantidades = {
   [key: string]: number;
 };
-// type NavigationProps = NativeStackNavigationProp<
-//   RootStackParamList,
-//   "Produtos"
-// >;
+type NavigationProps = NativeStackNavigationProp<
+  RootStackParamList,
+  "NovoProduto"
+>;
 
 export default function Produtos() {
   // const navigation = useNavigation<NavigationProps>();
@@ -73,7 +73,7 @@ export default function Produtos() {
     },
   ];
 
-  //   const navigation = useNavigation<NavigationProps>();
+  const navigation = useNavigation<NavigationProps>();
   //   // {'1': 2, "3": 5}
   const [quantidades, setQuantidades] = useState<Quantidades>({});
 

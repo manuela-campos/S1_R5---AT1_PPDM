@@ -1,242 +1,320 @@
-import { StatusBar } from "expo-status-bar";
+import React, { useEffect, useState } from "react";
 import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  FlatList,
   View,
-  Image,
+  Text,
+  Button,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  Modal,
   TextInput,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../../../App";
-import { useState } from "react";
+import { initDB } from "../../database/database";
+import { CategoriaRepository } from "../../repositories/CategoriaRepository";
+import { Categoria } from "../../models/Categoria";
 
-// type NavigationProps = NativeStackNavigationProp<RootStackParamList, "Home">;
+export default function CategoriaScreen() {
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [nomeCategoria, setNomeCategoria] = useState("");
+  const [selectedCategoria, setSelectedCategoria] = useState<Categoria | null>(null);
 
-export type Categoria = {
-  id: number;
-  nomeCategoria: string;
-};
+  const categoriaRepo = new CategoriaRepository();
 
-type Quantidades = {
-  [key: string]: number;
-};
-type NavigationProps = NativeStackNavigationProp<
-  RootStackParamList,
-  "NovaCategoria"
->;
+  useEffect(() => {
+    const setup = async () => {
+      await initDB();
+      await loadData();
+    };
+    setup();
+  }, []);
 
-export default function Categorias() {
-  // const navigation = useNavigation<NavigationProps>();
-  const categorias: Categoria[] = [
-    {
-      id: 1,
-      nomeCategoria: "Carregadores",
-    },
-    {
-      id: 2,
-      nomeCategoria: "Filmadora digital",
-    },
-    {
-      id: 3,
-      nomeCategoria: "Monitores",
-    },
-    {
-      id: 4,
-      nomeCategoria: "Smartphones",
-    },
-    {
-      id: 5,
-      nomeCategoria: "Jogos",
-    },
-  ];
+  async function loadData(): Promise<void> {
+    const data = await categoriaRepo.findAll();
+    setCategorias(data);
+    setModalVisible(false);
+  }
 
-  const navigation = useNavigation<NavigationProps>();
-  //   // {'1': 2, "3": 5}
-  const [quantidades, setQuantidades] = useState<Quantidades>({});
+  async function Salvar() {
+    if (!nomeCategoria.trim()) return;
+    if (selectedCategoria) {
+      // Instrução para update
+      categoriaRepo.update(new Categoria(nomeCategoria, selectedCategoria.Id ));
+    } else {
+      categoriaRepo.create(new Categoria(nomeCategoria, 0));
+    }
+    closeModal();
+    loadData();
+  }
 
-  const [busca, setBusca] = useState("");
+  function openCreate(): void {
+    setSelectedCategoria(null);
+    setNomeCategoria('');
+    setModalVisible(true);
+  }
 
-  const categoriasFiltrados = categorias.filter((categoria) =>
-    categoria.nomeCategoria.toLocaleLowerCase().startsWith(busca.toLowerCase()),
-  );
+  function openEdit(item: Categoria): void {
+    setSelectedCategoria(item);
+    setNomeCategoria(item.Nome);
+    setModalVisible(true);
+  }
 
+  function closeModal(): void {
+    setModalVisible(false);
+    setSelectedCategoria(null);
+    setNomeCategoria('');
+    
+  }
+
+  async function handleDelete(id:number) {
+    Alert.alert(
+      "Excluir",
+      "Tem certeza que deseja excluir esta categoria?",
+      [
+        {text: "Cancelar"},
+        {
+          text: "Excluir",
+          onPress: async() => {
+            await categoriaRepo.delete(id);
+            await loadData();
+          },
+        },
+      ]
+    );
+  }
   return (
-    <View style={{ flex: 1 }}>
-      
-      <View style={{ padding: 20, backgroundColor: "#f8f8f8" }}>
-        <TextInput
-          placeholder="Digite para pesquisar"
-          style={styles.textBusca}
-          value={busca}
-          onChangeText={setBusca}
-        />
-        <TouchableOpacity
-          style={styles.buttonNew}
-          onPress={() =>
-            navigation.navigate("NovaCategoria")
-          }
-        >
-          <Text style={styles.textButtonNew}>Novo + </Text>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.titleScreen}>Gestão de categorias</Text>
+
+        <TouchableOpacity style={styles.addButton} onPress={openCreate}>
+          <Text style={styles.addButtonText}>+ Nova</Text>
         </TouchableOpacity>
       </View>
-
       <FlatList
-        data={categoriasFiltrados}
-        keyExtractor={(item) => item.id.toString()}
+        data={categorias}
+        keyExtractor={(item) => String(item.Id)}
+        contentContainerStyle={{ paddingBottom: 20 }}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            {/* <Image
-              source={require("../../../assets/icon.png")}
-              style={styles.image}
-            /> */}
-            <Text style={styles.nomeCategoria}>{item.nomeCategoria}</Text>
+            <View style={styles.sideBar} />
 
-            <View style={styles.butoes}>
-              <TouchableOpacity style={styles.buttonEdit}>
-                <Text style={styles.textButtonsEditExc}>Editar</Text>
-              </TouchableOpacity>
+            <View style={styles.cardInner}>
+              <View style={styles.cardContent}>
+                <Text style={styles.title}>ID: {item.Id}</Text>
+                <Text style={styles.title}>Produto: {item.Nome}</Text>
+              </View>
 
-              <TouchableOpacity style={styles.buttonExcluir}>
-                <Text style={styles.textButtonsEditExc}>Excluir</Text>
-              </TouchableOpacity>
+              <View style={styles.actions}>
+                <TouchableOpacity
+                  style={[styles.iconButton]}
+                  onPress={() => openEdit(item)}
+                >
+                  <Text style={styles.iconText}>✏️ Editar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.iconButton]}
+                  // onPress={() => handleDelete(item.Id)}
+                >
+                  <Text style={styles.iconText}>🗑️ Excluir</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
       />
+
+      <Modal visible={modalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>
+              {selectedCategoria ? "Editar Categoria" : "Nova Categoria"}
+            </Text>
+
+            <TextInput
+              placeholder="Digite o nome"
+              value={nomeCategoria}
+              onChangeText={setNomeCategoria}
+              style={styles.input}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => setModalVisible(false)}
+              >
+                <Text>Cancelar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.modalButton, styles.saveButton]}
+                onPress={Salvar}
+              >
+                <Text style={{ color: "#fff" }}>Salvar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
-    backgroundColor: " #ffff",
-    alignItems: "center",
-    justifyContent: "center",
+    flex: 1,
+    backgroundColor: "#f6f6f6",
   },
-  textBusca: {
-    borderRadius: 25,
-    backgroundColor: "#fff",
-    padding: 15,
-    width: "75%",
-    alignItems: "center",
-    elevation: 5,
+  sideBar: {
+    width: 6,
+    backgroundColor: "#FF9800", // laranja 🍊
   },
 
-  // button: {
-  //   backgroundColor: "#35ff35",
-  //   width: "50%",
-  //   height: 48,
-  //   alignItems: "center",
-  //   justifyContent: 'center',
-  //   borderRadius: 5
-  // },
-  image: {
-    width: 100,
-    height: 100,
-    marginBottom: 10,
-    resizeMode: "contain",
+  cardInner: {
+    flex: 1,
+    padding: 16,
+  },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 20,
+  },
+
+  titleScreen: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#1E293B",
+  },
+
+  addButton: {
+    backgroundColor: "#4CAF50",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+  },
+
+  addButtonText: {
+    color: "#fff",
+    fontWeight: "600",
+    fontSize: 14,
   },
   card: {
-    backgroundColor: "#ffff",
-    borderRadius: 15,
-    padding: 20,
-    marginBottom: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    elevation: 1,
+    flexDirection: "row",
+    width: "95%",
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    // padding: 0,
+    marginTop: 12,
+    marginHorizontal: 10,
+    overflow: "hidden",
+
+    // sombra iOS
     shadowColor: "#000",
     shadowOpacity: 0.1,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
+
+    // sombra Android
+    elevation: 4,
   },
-  nomeCategoria: {
+
+  cardContent: {
+    marginBottom: 12,
+  },
+
+  title: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#333",
+  },
+
+  actions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 20,
+  },
+
+  button: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+
+  editButton: {
+    backgroundColor: "#2196F3",
+    marginRight: 6,
+  },
+
+  deleteButton: {
+    backgroundColor: "#F44336",
+    marginLeft: 6,
+  },
+
+  buttonText: {
+    color: "#fff",
+    fontWeight: "600",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  modalContainer: {
+    width: "85%",
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 20,
+  },
+
+  modalTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    marginBottom: 10,
-    textAlign: "center",
-  },
-  precosContainer: {
-    flexDirection: "row",
-    margin: 15,
+    marginBottom: 12,
   },
 
-  precoParcelado: {
-    color: "#777",
-    fontSize: 14,
+  input: {
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 16,
   },
-  categoria: {
-    color: "#2E7D32",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  acoesContainer: {
+
+  modalActions: {
     flexDirection: "row",
-    alignItems: "center",
-    marginTop: 15,
-    justifyContent: "space-between",
-    width: "100%",
+    justifyContent: "flex-end",
   },
-  qtdContainer: {
-    flexDirection: "row",
-    alignItems: "center",
+
+  modalButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    marginLeft: 8,
   },
-  buttonQtd: {
+
+  cancelButton: {
     backgroundColor: "#eee",
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 5,
-  },
-  quantidade: {
-    marginHorizontal: 10,
-    fontSize: 16,
-    fontWeight: "bold",
   },
 
-  buttonEdit: {
-    backgroundColor: "#2E7D32",
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 8,
-    width: "25%",
-    justifyContent: "center",
-    alignItems: "center",
+  saveButton: {
+    backgroundColor: "#4CAF50",
   },
-  buttonExcluir: {
-    backgroundColor: "#E3242B",
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 8,
-    width: "25%",
-    justifyContent: "center",
-    alignItems: "center",
+  iconButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
   },
-  textButtonsEditExc: {
-    color: "white",
-    fontWeight: "bold",
-  },
-  textButtonNew: {
-    color: "white",
-    fontWeight: "bold",
-  },
-  buttonNew: {
-    backgroundColor: "#1976D2",
-    paddingHorizontal: 15,
-    paddingVertical: 5,
-    borderRadius: 8,
-    width: "25%",
-    justifyContent: "center",
-    alignItems: "center",
-    marginLeft: "79%",
-    marginTop: -35
-  },
-  butoes: {
-    flexDirection: "row",
-    gap: 10,
+
+  iconText: {
+    fontSize: 14,
+    fontWeight: "600",
   },
 });
