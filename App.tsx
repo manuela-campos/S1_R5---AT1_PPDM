@@ -5,13 +5,15 @@ import Produtos from "./src/screens/Produtos";
 import Categorias from "./src/screens/Categorias";
 import ProdutosNovos from "./src/screens/NovoProduto";
 import NovoProduto from "./src/screens/NovoProduto"
-
+import { Produto } from "./src/screens/Produtos";
 
 export type RootStackParamList = {
   Home: undefined;
   Produtos: undefined;
   Categorias: undefined;
-  NovoProduto: undefined;
+  NovoProduto: undefined |{
+    produto?: Produto; // a tela pode receber um produto mais não é obrigatório
+  };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

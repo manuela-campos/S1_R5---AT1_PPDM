@@ -2,159 +2,219 @@ import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
-  Button,
   FlatList,
-  TouchableOpacity,
   StyleSheet,
-  Alert,
+  TouchableOpacity,
   Modal,
   TextInput,
 } from "react-native";
-import { initDB } from "../../database/database";
-import { CategoriaRepository } from "../../repositories/CategoriaRepository";
-import { Categoria } from "../../models/Categoria";
+import api from "../../api/api";
 
-export default function CategoriaScreen() {
+type Categoria = {
+  id_categoria: number;
+  nome_categoria: string;
+  ativo: number;
+};
+
+export default function CategoriasScreen() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [nomeCategoria, setNomeCategoria] = useState("");
-  const [selectedCategoria, setSelectedCategoria] = useState<Categoria | null>(null);
+  const [categoriaSelecionada, setCategoriaSelecionada] =
+    useState<Categoria | null>(null);
 
-  const categoriaRepo = new CategoriaRepository();
+  const [modalAdicionar, setModalAdicionar] = useState(false);
+  const [modalEditar, setModalEditar] = useState(false);
+  const [modalExcluir, setModalExcluir] = useState(false);
+
+  const [nomeCategoria, setNomeCategoria] = useState("");
 
   useEffect(() => {
-    const setup = async () => {
-      await initDB();
-      await loadData();
-    };
-    setup();
+    carregarCategorias();
   }, []);
 
-  async function loadData(): Promise<void> {
-    const data = await categoriaRepo.findAll();
-    setCategorias(data);
-    setModalVisible(false);
-  }
+  async function carregarCategorias() {
+    try {
+      const response = await api.get("/categorias");
 
-  async function Salvar() {
-    if (!nomeCategoria.trim()) return;
-    if (selectedCategoria) {
-      // Instrução para update
-      categoriaRepo.update(new Categoria(nomeCategoria, selectedCategoria.Id ));
-    } else {
-      categoriaRepo.create(new Categoria(nomeCategoria, 0));
+      const lista: Categoria[] = response.data?.resultadoSelecionaTodos ?? [];
+
+      setCategorias(lista);
+    } catch (error) {
+      console.error("Erro ao carregar categorias", error);
+      setCategorias([]);
     }
-    closeModal();
-    loadData();
   }
 
-  function openCreate(): void {
-    setSelectedCategoria(null);
-    setNomeCategoria('');
-    setModalVisible(true);
+  // 🔹 ADICIONAR
+  async function adicionarCategoria() {
+    try {
+      await api.post("/categorias", {
+        nome_categoria: nomeCategoria,
+      });
+
+      setModalAdicionar(false);
+      setNomeCategoria("");
+      carregarCategorias();
+    } catch (error) {
+      console.error("Erro ao adicionar categoria", error);
+    }
   }
 
-  function openEdit(item: Categoria): void {
-    setSelectedCategoria(item);
-    setNomeCategoria(item.Nome);
-    setModalVisible(true);
+  // 🔹 EDITAR
+  async function editarCategoria() {
+    if (!categoriaSelecionada) return;
+
+    try {
+      await api.put(`/categorias/${categoriaSelecionada.id_categoria}`, {
+        nome_categoria: nomeCategoria,
+      });
+
+      setModalEditar(false);
+      setCategoriaSelecionada(null);
+      setNomeCategoria("");
+      carregarCategorias();
+    } catch (error) {
+      console.error("Erro ao editar categoria", error);
+    }
   }
 
-  function closeModal(): void {
-    setModalVisible(false);
-    setSelectedCategoria(null);
-    setNomeCategoria('');
-    
+  // 🔹 EXCLUIR
+  async function excluirCategoria() {
+    if (!categoriaSelecionada) return;
+
+    try {
+      await api.delete(`/categorias/${categoriaSelecionada.id_categoria}`);
+
+      setModalExcluir(false);
+      setCategoriaSelecionada(null);
+      carregarCategorias();
+    } catch (error) {
+      console.error("Erro ao excluir categoria", error);
+    }
   }
 
-  async function handleDelete(id:number) {
-    Alert.alert(
-      "Excluir",
-      "Tem certeza que deseja excluir esta categoria?",
-      [
-        {text: "Cancelar"},
-        {
-          text: "Excluir",
-          onPress: async() => {
-            await categoriaRepo.delete(id);
-            await loadData();
-          },
-        },
-      ]
-    );
-  }
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.titleScreen}>Gestão de categorias</Text>
+      <Text style={styles.titulo}>Categorias</Text>
 
-        <TouchableOpacity style={styles.addButton} onPress={openCreate}>
-          <Text style={styles.addButtonText}>+ Nova</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        style={styles.botaoAdicionar}
+        onPress={() => setModalAdicionar(true)}
+      >
+        <Text style={styles.botaoTexto}>+ Nova Categoria</Text>
+      </TouchableOpacity>
+
       <FlatList
         data={categorias}
-        keyExtractor={(item) => String(item.Id)}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        keyExtractor={(item) => String(item.id_categoria)}
+        showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            <View style={styles.sideBar} />
+            <View>
+              <Text style={styles.nome}>{item.nome_categoria}</Text>
+              {item.ativo !== 1 && (
+                <View style={styles.aviso}>
+                  <Text style={styles.avisoTexto}>Desativada</Text>
+                </View>
+              )}
+            </View>
 
-            <View style={styles.cardInner}>
-              <View style={styles.cardContent}>
-                <Text style={styles.title}>ID: {item.Id}</Text>
-                <Text style={styles.title}>Produto: {item.Nome}</Text>
-              </View>
+            <View style={styles.acoes}>
+              <TouchableOpacity
+                style={styles.botaoEditar}
+                onPress={() => {
+                  setCategoriaSelecionada(item);
+                  setNomeCategoria(item.nome_categoria);
+                  setModalEditar(true);
+                }}
+              >
+                <Text style={styles.textoBotaoAcao}>Editar</Text>
+              </TouchableOpacity>
 
-              <View style={styles.actions}>
-                <TouchableOpacity
-                  style={[styles.iconButton]}
-                  onPress={() => openEdit(item)}
-                >
-                  <Text style={styles.iconText}>✏️ Editar</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.iconButton]}
-                  // onPress={() => handleDelete(item.Id)}
-                >
-                  <Text style={styles.iconText}>🗑️ Excluir</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={styles.botaoExcluirAcao}
+                onPress={() => {
+                  setCategoriaSelecionada(item);
+                  setModalExcluir(true);
+                }}
+              >
+                <Text style={styles.textoBotaoAcao}>Excluir</Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
       />
 
-      <Modal visible={modalVisible} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>
-              {selectedCategoria ? "Editar Categoria" : "Nova Categoria"}
-            </Text>
+      {/* 🔹 MODAL ADICIONAR */}
+      <Modal visible={modalAdicionar} transparent animationType="slide">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Nova Categoria</Text>
 
             <TextInput
-              placeholder="Digite o nome"
+              style={styles.input}
+              placeholder="Nome da categoria"
               value={nomeCategoria}
               onChangeText={setNomeCategoria}
-              style={styles.input}
             />
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => setModalVisible(false)}
-              >
-                <Text>Cancelar</Text>
-              </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.botaoConfirmar}
+              onPress={adicionarCategoria}
+            >
+              <Text style={styles.botaoTexto}>Salvar</Text>
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[styles.modalButton, styles.saveButton]}
-                onPress={Salvar}
-              >
-                <Text style={{ color: "#fff" }}>Salvar</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity onPress={() => setModalAdicionar(false)}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 🔹 MODAL EDITAR */}
+      <Modal visible={modalEditar} transparent animationType="slide">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Editar Categoria</Text>
+
+            <TextInput
+              style={styles.input}
+              value={nomeCategoria}
+              onChangeText={setNomeCategoria}
+            />
+
+            <TouchableOpacity
+              style={styles.botaoConfirmar}
+              onPress={editarCategoria}
+            >
+              <Text style={styles.botaoTexto}>Salvar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setModalEditar(false)}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 🔹 MODAL EXCLUIR */}
+      <Modal visible={modalExcluir} transparent animationType="fade">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>
+              Deseja excluir esta categoria?
+            </Text>
+
+            <TouchableOpacity
+              style={styles.botaoExcluir}
+              onPress={excluirCategoria}
+            >
+              <Text style={styles.botaoTexto}>Excluir</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setModalExcluir(false)}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -165,156 +225,121 @@ export default function CategoriaScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f6f6",
-  },
-  sideBar: {
-    width: 6,
-    backgroundColor: "#FF9800", // laranja 🍊
-  },
-
-  cardInner: {
-    flex: 1,
-    padding: 16,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
+    backgroundColor: "#2B1E22",
+    paddingHorizontal: 15,
     paddingTop: 20,
   },
-
-  titleScreen: {
-    fontSize: 18,
+  titulo: {
+    color: "#FFF",
+    fontSize: 28,
     fontWeight: "bold",
-    color: "#1E293B",
+    textAlign: "center",
+    marginBottom: 15,
   },
-
-  addButton: {
-    backgroundColor: "#4CAF50",
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+  botaoAdicionar: {
+    backgroundColor: "#2E7D32",
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 15,
   },
-
-  addButtonText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 14,
+  botaoTexto: {
+    color: "#FFF",
+    textAlign: "center",
+    fontWeight: "bold",
   },
   card: {
-    flexDirection: "row",
-    width: "95%",
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-    // padding: 0,
-    marginTop: 12,
-    marginHorizontal: 10,
-    overflow: "hidden",
-
-    // sombra iOS
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-
-    // sombra Android
-    elevation: 4,
-  },
-
-  cardContent: {
+    backgroundColor: "#F4EDEB",
+    borderRadius: 15,
+    padding: 14,
     marginBottom: 12,
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#333",
-  },
-
-  actions: {
     flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: 20,
+    justifyContent: "space-between",
+  },
+  nome: {
+    color: "#3A2D32",
+    fontSize: 18,
+    fontWeight: "bold",
+  },
+  status: {
+    marginTop: 4,
+    fontWeight: "bold",
+  },
+  acoes: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
   },
 
-  button: {
-    flex: 1,
+  botaoEditar: {
+    backgroundColor: "#F9A825",
     paddingVertical: 10,
+    paddingHorizontal: 14,
+    justifyContent: "center",
     borderRadius: 8,
-    alignItems: "center",
   },
 
-  editButton: {
-    backgroundColor: "#2196F3",
-    marginRight: 6,
+  botaoExcluirAcao: {
+    backgroundColor: "#C62828",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+    borderRadius: 8,
   },
 
-  deleteButton: {
-    backgroundColor: "#F44336",
-    marginLeft: 6,
+  textoBotaoAcao: {
+    color: "#FFF",
+    fontWeight: "bold",
+    textAlign: "center",
   },
-
-  buttonText: {
-    color: "#fff",
-    fontWeight: "600",
-  },
-  modalOverlay: {
+  modal: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
+    backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "center",
     alignItems: "center",
   },
-
-  modalContainer: {
+  modalContent: {
+    backgroundColor: "#FFF",
     width: "85%",
-    backgroundColor: "#fff",
-    borderRadius: 16,
     padding: 20,
+    borderRadius: 12,
   },
-
-  modalTitle: {
+  modalTitulo: {
     fontSize: 18,
     fontWeight: "bold",
     marginBottom: 12,
   },
-
   input: {
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 16,
-  },
-
-  modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-
-  modalButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    borderColor: "#CCC",
     borderRadius: 8,
-    marginLeft: 8,
+    padding: 10,
+    marginBottom: 12,
   },
-
-  cancelButton: {
-    backgroundColor: "#eee",
+  botaoConfirmar: {
+    backgroundColor: "#2E7D32",
+    padding: 10,
+    borderRadius: 8,
   },
-
-  saveButton: {
-    backgroundColor: "#4CAF50",
+  botaoExcluir: {
+    backgroundColor: "#C62828",
+    padding: 10,
+    borderRadius: 8,
   },
-  iconButton: {
-    paddingVertical: 6,
+  cancelar: {
+    textAlign: "center",
+    marginTop: 10,
+    color: "#555",
+  },
+  aviso: {
+    backgroundColor: "#FADBD8",
     paddingHorizontal: 8,
+    // paddingVertical: 5,
     borderRadius: 6,
+    marginTop: 6,
   },
-
-  iconText: {
-    fontSize: 14,
-    fontWeight: "600",
+  avisoTexto: {
+    color: "#922B21",
+    fontWeight: "bold",
+    fontSize: 12,
   },
 });
