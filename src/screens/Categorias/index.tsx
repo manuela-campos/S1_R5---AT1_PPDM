@@ -23,7 +23,6 @@ export default function CategoriasScreen() {
 
   const [modalAdicionar, setModalAdicionar] = useState(false);
   const [modalEditar, setModalEditar] = useState(false);
-  const [modalExcluir, setModalExcluir] = useState(false);
 
   const [nomeCategoria, setNomeCategoria] = useState("");
 
@@ -34,9 +33,7 @@ export default function CategoriasScreen() {
   async function carregarCategorias() {
     try {
       const response = await api.get("/categorias");
-
       const lista: Categoria[] = response.data?.resultadoSelecionaTodos ?? [];
-
       setCategorias(lista);
     } catch (error) {
       console.error("Erro ao carregar categorias", error);
@@ -49,6 +46,7 @@ export default function CategoriasScreen() {
     try {
       await api.post("/categorias", {
         nome_categoria: nomeCategoria,
+        ativo: 1,
       });
 
       setModalAdicionar(false);
@@ -59,12 +57,12 @@ export default function CategoriasScreen() {
     }
   }
 
-  // 🔹 EDITAR
+  // 🔹 EDITAR NOME
   async function editarCategoria() {
     if (!categoriaSelecionada) return;
 
     try {
-      await api.put(`/categorias/${categoriaSelecionada.id_categoria}`, {
+      await api.patch(`/categorias/${categoriaSelecionada.id_categoria}`, {
         nome_categoria: nomeCategoria,
       });
 
@@ -77,18 +75,16 @@ export default function CategoriasScreen() {
     }
   }
 
-  // 🔹 EXCLUIR
-  async function excluirCategoria() {
-    if (!categoriaSelecionada) return;
-
+  // 🔹 ATIVAR / DESATIVAR
+  async function toggleCategoria(categoria: Categoria) {
     try {
-      await api.delete(`/categorias/${categoriaSelecionada.id_categoria}`);
+      await api.patch(`/categorias/${categoria.id_categoria}`, {
+        ativo: categoria.ativo === 1 ? 0 : 1,
+      });
 
-      setModalExcluir(false);
-      setCategoriaSelecionada(null);
       carregarCategorias();
     } catch (error) {
-      console.error("Erro ao excluir categoria", error);
+      console.error("Erro ao alterar status da categoria", error);
     }
   }
 
@@ -111,6 +107,7 @@ export default function CategoriasScreen() {
           <View style={styles.card}>
             <View>
               <Text style={styles.nome}>{item.nome_categoria}</Text>
+
               {item.ativo !== 1 && (
                 <View style={styles.aviso}>
                   <Text style={styles.avisoTexto}>Desativada</Text>
@@ -131,13 +128,14 @@ export default function CategoriasScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.botaoExcluirAcao}
-                onPress={() => {
-                  setCategoriaSelecionada(item);
-                  setModalExcluir(true);
-                }}
+                style={
+                  item.ativo === 1 ? styles.botaoDesativar : styles.botaoAtivar
+                }
+                onPress={() => toggleCategoria(item)}
               >
-                <Text style={styles.textoBotaoAcao}>Excluir</Text>
+                <Text style={styles.textoBotaoAcao}>
+                  {item.ativo === 1 ? "Desativar" : "Ativar"}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -196,28 +194,6 @@ export default function CategoriasScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* 🔹 MODAL EXCLUIR */}
-      <Modal visible={modalExcluir} transparent animationType="fade">
-        <View style={styles.modal}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitulo}>
-              Deseja excluir esta categoria?
-            </Text>
-
-            <TouchableOpacity
-              style={styles.botaoExcluir}
-              onPress={excluirCategoria}
-            >
-              <Text style={styles.botaoTexto}>Excluir</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => setModalExcluir(false)}>
-              <Text style={styles.cancelar}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -260,36 +236,35 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
   },
-  status: {
-    marginTop: 4,
-    fontWeight: "bold",
-  },
   acoes: {
     flexDirection: "row",
-    justifyContent: "center",
     gap: 8,
   },
-
   botaoEditar: {
     backgroundColor: "#F9A825",
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    justifyContent: "center",
+    height: 38,
+    minWidth: 80,
     borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
   },
-
-  botaoExcluirAcao: {
+  botaoDesativar: {
     backgroundColor: "#C62828",
     paddingVertical: 10,
     paddingHorizontal: 14,
-    justifyContent: "center",
     borderRadius: 8,
   },
-
+  botaoAtivar: {
+    backgroundColor: "#2E7D32",
+    height: 38,
+    minWidth: 80,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   textoBotaoAcao: {
     color: "#FFF",
     fontWeight: "bold",
-    textAlign: "center",
   },
   modal: {
     flex: 1,
@@ -320,11 +295,6 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 8,
   },
-  botaoExcluir: {
-    backgroundColor: "#C62828",
-    padding: 10,
-    borderRadius: 8,
-  },
   cancelar: {
     textAlign: "center",
     marginTop: 10,
@@ -333,7 +303,6 @@ const styles = StyleSheet.create({
   aviso: {
     backgroundColor: "#FADBD8",
     paddingHorizontal: 8,
-    // paddingVertical: 5,
     borderRadius: 6,
     marginTop: 6,
   },

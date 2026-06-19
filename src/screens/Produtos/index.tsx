@@ -7,106 +7,110 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
+  Alert,
   Image,
-  ActivityIndicator,
 } from "react-native";
+import { launchImageLibrary } from "react-native-image-picker";
 import api from "../../api/api";
-
 
 export type Produto = {
   id_produto: number;
   nome_produto: string;
   valor_produto: number;
-  vinculo_imagem?: string;
   id_categoria: number;
-  nome_categoria?: string;
+  data_vencimento: string;
+  quantidade_minima: number;
+  vinculo_imagem?: string;
 };
 
 export default function ProdutosScreen() {
   const [produtos, setProdutos] = useState<Produto[]>([]);
-  const [produtoSelecionado, setProdutoSelecionado] = useState<Produto | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [produtoSelecionado, setProdutoSelecionado] = useState<Produto | null>(
+    null,
+  );
 
-  // Modais
-  const [modalAdicionar, setModalAdicionar] = useState(false);
-  const [modalEditar, setModalEditar] = useState(false);
+  const [modalFormulario, setModalFormulario] = useState(false);
   const [modalExcluir, setModalExcluir] = useState(false);
 
   const [nomeProduto, setNomeProduto] = useState("");
   const [valorProduto, setValorProduto] = useState("");
   const [idCategoria, setIdCategoria] = useState("");
-  const [vinculoImagem, setVinculoImagem] = useState("");
+  const [dataVencimento, setDataVencimento] = useState("");
+  const [quantidadeMinima, setQuantidadeMinima] = useState("");
+  const [imagem, setImagem] = useState<any>(null);
 
   useEffect(() => {
     carregarProdutos();
   }, []);
 
+  async function carregarProdutos() {
+    try {
+      const response = await api.get("/produtos");
+      setProdutos(response.data?.resultadoSelecionaTodos ?? []);
+    } catch (error) {
+      console.log("Erro ao carregar produtos", error);
+    }
+  }
 
   function limparFormulario() {
     setNomeProduto("");
     setValorProduto("");
     setIdCategoria("");
-    setVinculoImagem("");
+    setDataVencimento("");
+    setQuantidadeMinima("");
+    setImagem(null);
     setProdutoSelecionado(null);
   }
 
-  function preencherFormulario(produto: Produto) {
-    setProdutoSelecionado(produto);
-    setNomeProduto(produto.nome_produto);
-    setValorProduto(String(produto.valor_produto));
-    setIdCategoria(String(produto.id_categoria));
-    setVinculoImagem(produto.vinculo_imagem || "");
-  }
+  const escolherImagem = async () => {
+    const result = await launchImageLibrary({
+      mediaType: "photo",
+      quality: 1,
+    });
 
+    if (result.didCancel) return;
 
-  // BUSCAR PRODUTOS
-  async function carregarProdutos() {
-    try {
-      setLoading(true);
-      const response = await api.get("/produtos");
-      const lista: Produto[] = response.data?.resultadoSelecionaTodos || response.data || [];
-      setProdutos(lista);
-    } catch (error) {
-      console.error("Erro ao carregar produtos:", error);
-      setProdutos([]);
-    } finally {
-      setLoading(false);
+    if (result.assets && result.assets.length > 0) {
+      setImagem(result.assets[0]);
     }
-  }
+  };
 
-  async function adicionarProduto() {
+  async function salvarProduto() {
     try {
-      await api.post("/produtos", {
-        nome_produto: nomeProduto,
-        valor_produto: Number(valorProduto.replace(",", ".")), // Trata vírgula decimal
-        id_categoria: Number(idCategoria),
-        vinculo_imagem: vinculoImagem || null,
-      });
+      const formData = new FormData();
 
-      setModalAdicionar(false);
+      formData.append("nome_produto", nomeProduto);
+      formData.append("valor_produto", valorProduto);
+      formData.append("id_categoria", idCategoria);
+      formData.append("data_vencimento", dataVencimento);
+      formData.append("quantidade_minima", quantidadeMinima);
+
+      if (imagem) {
+        formData.append("imagem", {
+          uri: imagem.uri,
+          name: imagem.fileName ?? "produto.jpg",
+          type: imagem.type ?? "image/jpeg",
+        } as any);
+      }
+
+      if (produtoSelecionado) {
+        await api.patch(
+          `/produtos/${produtoSelecionado.id_produto}`,
+          formData,
+          { headers: { "Content-Type": "multipart/form-data" } },
+        );
+      } else {
+        await api.post("/produtos", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      }
+
+      setModalFormulario(false);
       limparFormulario();
       carregarProdutos();
-    } catch (error) {
-      console.error("Erro ao adicionar produto:", error);
-    }
-  }
-
-  async function editarProduto() {
-    if (!produtoSelecionado) return;
-
-    try {
-      await api.put(`/produtos/${produtoSelecionado.id_produto}`, {
-        nome_produto: nomeProduto,
-        valor_produto: Number(valorProduto.replace(",", ".")),
-        id_categoria: Number(idCategoria),
-        vinculo_imagem: vinculoImagem || null,
-      });
-
-      setModalEditar(false);
-      limparFormulario();
-      carregarProdutos();
-    } catch (error) {
-      console.error("Erro ao editar produto:", error);
+    } catch (error: any) {
+      console.log("ERRO:", error?.response?.data || error);
+      Alert.alert("Erro", "Não foi possível salvar o produto");
     }
   }
 
@@ -115,12 +119,11 @@ export default function ProdutosScreen() {
 
     try {
       await api.delete(`/produtos/${produtoSelecionado.id_produto}`);
-
       setModalExcluir(false);
       limparFormulario();
       carregarProdutos();
     } catch (error) {
-      console.error("Erro ao excluir produto:", error);
+      Alert.alert("Erro", "Não foi possível excluir");
     }
   }
 
@@ -130,339 +133,160 @@ export default function ProdutosScreen() {
 
       <TouchableOpacity
         style={styles.botaoAdicionar}
-        onPress={() => setModalAdicionar(true)}
+        onPress={() => {
+          limparFormulario();
+          setModalFormulario(true);
+        }}
       >
         <Text style={styles.botaoTexto}>+ Novo Produto</Text>
       </TouchableOpacity>
 
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#FFF" />
-          <Text style={styles.loadingTexto}>Carregando produtos...</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={produtos}
-          keyExtractor={(item) => String(item.id_produto)}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              
-              {/* CONTAINER DA IMAGEM */}
-              <View style={styles.imagemContainer}>
-                {item.vinculo_imagem ? (
-                  <Image source={{ uri: item.vinculo_imagem }} style={styles.image} />
-                ) : (
-                  <Text style={styles.semImagem}>Sem Foto</Text>
-                )}
-              </View>
+      <FlatList
+        data={produtos}
+        keyExtractor={(item) => String(item.id_produto)}
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <Text style={styles.nome}>{item.nome_produto}</Text>
 
-              {/* DADOS DO PRODUTO */}
-              <View style={styles.infoContainer}>
-                <Text style={styles.nome} numberOfLines={1}>{item.nome_produto}</Text>
-                <Text style={styles.preco}>
-                  R$ {Number(item.valor_produto).toFixed(2).replace(".", ",")}
-                </Text>
-                <Text style={styles.categoria}>
-                  {item.nome_categoria ? item.nome_categoria : `Categoria #${item.id_categoria}`}
-                </Text>
-              </View>
+            <View style={styles.acoes}>
+              <TouchableOpacity
+                style={styles.botaoEditar}
+                onPress={() => {
+                  setProdutoSelecionado(item);
+                  setNomeProduto(item.nome_produto);
+                  setValorProduto(String(item.valor_produto));
+                  setIdCategoria(String(item.id_categoria));
+                  setDataVencimento(item.data_vencimento);
+                  setQuantidadeMinima(String(item.quantidade_minima));
+                  setModalFormulario(true);
+                }}
+              >
+                <Text style={styles.textoBotao}>Editar</Text>
+              </TouchableOpacity>
 
-              {/* BOTÕES DE AÇÃO */}
-              <View style={styles.acoes}>
-                <TouchableOpacity
-                  style={styles.botaoEditar}
-                  onPress={() => {
-                    preencherFormulario(item);
-                    setModalEditar(true);
-                  }}
-                >
-                  <Text style={styles.textoBotaoAcao}>Editar</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.botaoExcluirAcao}
-                  onPress={() => {
-                    setProdutoSelecionado(item);
-                    setModalExcluir(true);
-                  }}
-                >
-                  <Text style={styles.textoBotaoAcao}>Excluir</Text>
-                </TouchableOpacity>
-              </View>
-
+              <TouchableOpacity
+                style={styles.botaoExcluir}
+                onPress={() => {
+                  setProdutoSelecionado(item);
+                  setModalExcluir(true);
+                }}
+              >
+                <Text style={styles.textoBotao}>Excluir</Text>
+              </TouchableOpacity>
             </View>
-          )}
-        />
-      )}
+          </View>
+        )}
+      />
 
-      {/* MODAL: ADICIONAR PRODUTO */}
-      <Modal visible={modalAdicionar} transparent animationType="slide">
+      {/* MODAL FORM */}
+      <Modal visible={modalFormulario} transparent animationType="slide">
         <View style={styles.modal}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitulo}>Novo Produto</Text>
-
             <TextInput
-              style={styles.input}
-              placeholder="Nome do produto"
+              placeholder="Nome"
               value={nomeProduto}
               onChangeText={setNomeProduto}
+              style={styles.input}
             />
             <TextInput
-              style={styles.input}
-              placeholder="Preço (Ex: 4.50)"
-              keyboardType="numeric"
+              placeholder="Valor"
               value={valorProduto}
               onChangeText={setValorProduto}
+              style={styles.input}
             />
             <TextInput
-              style={styles.input}
-              placeholder="ID da Categoria"
-              keyboardType="numeric"
+              placeholder="ID Categoria"
               value={idCategoria}
               onChangeText={setIdCategoria}
+              style={styles.input}
             />
             <TextInput
+              placeholder="Data vencimento (YYYY-MM-DD)"
+              value={dataVencimento}
+              onChangeText={setDataVencimento}
               style={styles.input}
-              placeholder="URL da Imagem (Opcional)"
-              value={vinculoImagem}
-              onChangeText={setVinculoImagem}
+            />
+            <TextInput
+              placeholder="Qtd mínima"
+              value={quantidadeMinima}
+              onChangeText={setQuantidadeMinima}
+              style={styles.input}
             />
 
-            <TouchableOpacity style={styles.botaoConfirmar} onPress={adicionarProduto}>
+            <TouchableOpacity onPress={escolherImagem}>
+              <Text>Selecionar imagem</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.botaoSalvar}
+              onPress={salvarProduto}
+            >
               <Text style={styles.botaoTexto}>Salvar</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => { setModalAdicionar(false); limparFormulario(); }}>
-              <Text style={styles.cancelar}>Cancelar</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      {/* MODAL: EDITAR PRODUTO */}
-      <Modal visible={modalEditar} transparent animationType="slide">
-        <View style={styles.modal}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitulo}>Editar Produto</Text>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Nome do produto"
-              value={nomeProduto}
-              onChangeText={setNomeProduto}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Preço"
-              keyboardType="numeric"
-              value={valorProduto}
-              onChangeText={setValorProduto}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="ID da Categoria"
-              keyboardType="numeric"
-              value={idCategoria}
-              onChangeText={setIdCategoria}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="URL da Imagem"
-              value={vinculoImagem}
-              onChangeText={setVinculoImagem}
-            />
-
-            <TouchableOpacity style={styles.botaoConfirmar} onPress={editarProduto}>
-              <Text style={styles.botaoTexto}>Salvar Alterações</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => { setModalEditar(false); limparFormulario(); }}>
-              <Text style={styles.cancelar}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* 🔹 MODAL: CONFIRMAR EXCLUSÃO */}
+      {/* MODAL EXCLUIR */}
       <Modal visible={modalExcluir} transparent animationType="fade">
         <View style={styles.modal}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitulo}>Confirmar Exclusão</Text>
-            
-            <Text style={styles.textoConfirmacao}>
-              Tem certeza que deseja excluir o produto{" "}
-              <Text style={{ fontWeight: "bold" }}>{produtoSelecionado?.nome_produto}</Text>?
-            </Text>
-
-            <TouchableOpacity style={styles.botaoExcluir} onPress={excluirProduto}>
-              <Text style={styles.botaoTexto}>Sim, Excluir</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => { setModalExcluir(false); limparFormulario(); }}>
-              <Text style={styles.cancelar}>Cancelar</Text>
+            <Text>Deseja excluir este produto?</Text>
+            <TouchableOpacity
+              style={styles.botaoExcluir}
+              onPress={excluirProduto}
+            >
+              <Text style={styles.botaoTexto}>Excluir</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
-
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#2B1E22",
-    paddingHorizontal: 15,
-    paddingTop: 20,
-  },
+  container: { flex: 1, backgroundColor: "#2B1E22", padding: 15 },
   titulo: {
     color: "#FFF",
-    fontSize: 28,
-    fontWeight: "bold",
+    fontSize: 26,
     textAlign: "center",
-    marginBottom: 15,
+    marginBottom: 10,
   },
   botaoAdicionar: {
     backgroundColor: "#2E7D32",
     padding: 12,
-    borderRadius: 10,
-    marginBottom: 15,
+    borderRadius: 8,
+    marginBottom: 10,
   },
-  botaoTexto: {
-    color: "#FFF",
-    textAlign: "center",
-    fontWeight: "bold",
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingTexto: {
-    color: "#FFF",
-    marginTop: 10,
-  },
+  botaoTexto: { color: "#FFF", textAlign: "center", fontWeight: "bold" },
   card: {
-    backgroundColor: "#F4EDEB",
-    borderRadius: 15,
+    backgroundColor: "#FFF",
     padding: 12,
-    marginBottom: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  imagemContainer: {
-    width: 60,
-    height: 60,
+    marginBottom: 10,
     borderRadius: 8,
-    backgroundColor: "#DDD",
-    justifyContent: "center",
-    alignItems: "center",
-    overflow: "hidden",
   },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "cover",
-  },
-  semImagem: {
-    fontSize: 10,
-    color: "#777",
-    fontWeight: "bold",
-  },
-  infoContainer: {
-    flex: 1,
-    marginLeft: 12,
-    justifyContent: "center",
-  },
-  nome: {
-    color: "#3A2D32",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  preco: {
-    color: "#2E7D32",
-    fontSize: 15,
-    fontWeight: "bold",
-    marginTop: 2,
-  },
-  categoria: {
-    color: "#776A6E",
-    fontSize: 12,
-    marginTop: 2,
-  },
-  acoes: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  botaoEditar: {
-    backgroundColor: "#F9A825",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    justifyContent: "center",
-  },
-  botaoExcluirAcao: {
-    backgroundColor: "#C62828",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    justifyContent: "center",
-  },
-  textoBotaoAcao: {
-    color: "#FFF",
-    fontWeight: "bold",
-    fontSize: 13,
-  },
+  nome: { fontWeight: "bold" },
+  acoes: { flexDirection: "row", gap: 8, marginTop: 8 },
+  botaoEditar: { backgroundColor: "#F9A825", padding: 8, borderRadius: 6 },
+  botaoExcluir: { backgroundColor: "#C62828", padding: 8, borderRadius: 6 },
+  textoBotao: { color: "#FFF" },
   modal: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
   },
   modalContent: {
     backgroundColor: "#FFF",
-    width: "85%",
     padding: 20,
-    borderRadius: 12,
+    margin: 20,
+    borderRadius: 10,
   },
-  modalTitulo: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 12,
-    color: "#3A2D32",
-    textAlign: "center",
-  },
-  textoConfirmacao: {
-    fontSize: 15,
-    color: "#555",
-    textAlign: "center",
-    marginBottom: 20,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#CCC",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-    color: "#3A2D32",
-  },
-  botaoConfirmar: {
+  input: { borderWidth: 1, borderRadius: 6, padding: 8, marginBottom: 8 },
+  botaoSalvar: {
     backgroundColor: "#2E7D32",
-    padding: 12,
-    borderRadius: 8,
-  },
-  botaoExcluir: {
-    backgroundColor: "#C62828",
-    padding: 12,
-    borderRadius: 8,
-  },
-  cancelar: {
-    textAlign: "center",
-    marginTop: 15,
-    color: "#555",
-    fontWeight: "500",
+    padding: 10,
+    borderRadius: 6,
+    marginTop: 10,
   },
 });
