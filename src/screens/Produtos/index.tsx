@@ -2,18 +2,16 @@ import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
-  StyleSheet,
   FlatList,
+  StyleSheet,
   TouchableOpacity,
+  Modal,
   TextInput,
   Image,
+  ActivityIndicator,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import api from "../../api/api";
-import { RootStackParamList } from "../../../App";
 
-/* ================== TIPAGEM ================== */
 
 export type Produto = {
   id_produto: number;
@@ -22,274 +20,449 @@ export type Produto = {
   vinculo_imagem?: string;
   id_categoria: number;
   nome_categoria?: string;
-  data_vencimento?: string;
 };
 
-type Quantidades = {
-  [key: number]: number;
-};
-
-type NavigationProps = NativeStackNavigationProp<
-  RootStackParamList,
-  "NovoProduto"
->;
-
-/* ================== COMPONENT ================== */
-
-export default function Produtos() {
-  const navigation = useNavigation<NavigationProps>();
-
+export default function ProdutosScreen() {
   const [produtos, setProdutos] = useState<Produto[]>([]);
-  const [quantidades, setQuantidades] = useState<Quantidades>({});
-  const [busca, setBusca] = useState("");
+  const [produtoSelecionado, setProdutoSelecionado] = useState<Produto | null>(null);
   const [loading, setLoading] = useState(true);
 
-  /* ================== API ================== */
+  // Modais
+  const [modalAdicionar, setModalAdicionar] = useState(false);
+  const [modalEditar, setModalEditar] = useState(false);
+  const [modalExcluir, setModalExcluir] = useState(false);
 
+  const [nomeProduto, setNomeProduto] = useState("");
+  const [valorProduto, setValorProduto] = useState("");
+  const [idCategoria, setIdCategoria] = useState("");
+  const [vinculoImagem, setVinculoImagem] = useState("");
+
+  useEffect(() => {
+    carregarProdutos();
+  }, []);
+
+
+  function limparFormulario() {
+    setNomeProduto("");
+    setValorProduto("");
+    setIdCategoria("");
+    setVinculoImagem("");
+    setProdutoSelecionado(null);
+  }
+
+  function preencherFormulario(produto: Produto) {
+    setProdutoSelecionado(produto);
+    setNomeProduto(produto.nome_produto);
+    setValorProduto(String(produto.valor_produto));
+    setIdCategoria(String(produto.id_categoria));
+    setVinculoImagem(produto.vinculo_imagem || "");
+  }
+
+
+  // BUSCAR PRODUTOS
   async function carregarProdutos() {
     try {
+      setLoading(true);
       const response = await api.get("/produtos");
-
-      const lista: Produto[] =
-        response.data?.resultadoSelecionaTodos ?? [];
-
+      const lista: Produto[] = response.data?.resultadoSelecionaTodos || response.data || [];
       setProdutos(lista);
     } catch (error) {
-      console.error("Erro ao carregar produtos", error);
+      console.error("Erro ao carregar produtos:", error);
       setProdutos([]);
     } finally {
       setLoading(false);
     }
   }
 
-  async function excluirProduto(id: number) {
+  async function adicionarProduto() {
     try {
-      await api.delete(`/produtos/${id}`);
+      await api.post("/produtos", {
+        nome_produto: nomeProduto,
+        valor_produto: Number(valorProduto.replace(",", ".")), // Trata vírgula decimal
+        id_categoria: Number(idCategoria),
+        vinculo_imagem: vinculoImagem || null,
+      });
+
+      setModalAdicionar(false);
+      limparFormulario();
       carregarProdutos();
     } catch (error) {
-      console.error("Erro ao excluir produto", error);
+      console.error("Erro ao adicionar produto:", error);
     }
   }
 
-  useEffect(() => {
-    carregarProdutos();
-  }, []);
+  async function editarProduto() {
+    if (!produtoSelecionado) return;
 
-  /* ================== FILTRO ================== */
+    try {
+      await api.put(`/produtos/${produtoSelecionado.id_produto}`, {
+        nome_produto: nomeProduto,
+        valor_produto: Number(valorProduto.replace(",", ".")),
+        id_categoria: Number(idCategoria),
+        vinculo_imagem: vinculoImagem || null,
+      });
 
-  const produtosFiltrados = produtos.filter((produto) =>
-    produto.nome_produto
-      .toLowerCase()
-      .includes(busca.toLowerCase())
-  );
+      setModalEditar(false);
+      limparFormulario();
+      carregarProdutos();
+    } catch (error) {
+      console.error("Erro ao editar produto:", error);
+    }
+  }
 
-  /* ================== QUANTIDADE ================== */
+  async function excluirProduto() {
+    if (!produtoSelecionado) return;
 
-  const aumentar = (id: number) => {
-    setQuantidades((prev) => ({
-      ...prev,
-      [id]: (prev[id] || 1) + 1,
-    }));
-  };
+    try {
+      await api.delete(`/produtos/${produtoSelecionado.id_produto}`);
 
-  const diminuir = (id: number) => {
-    setQuantidades((prev) => ({
-      ...prev,
-      [id]: prev[id] > 1 ? prev[id] - 1 : 1,
-    }));
-  };
-
-  /* ================== RENDER ================== */
+      setModalExcluir(false);
+      limparFormulario();
+      carregarProdutos();
+    } catch (error) {
+      console.error("Erro ao excluir produto:", error);
+    }
+  }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#F5F5F5" }}>
-      {/* BUSCA + NOVO */}
-      <View style={styles.topo}>
-        <TextInput
-          placeholder="Pesquisar produto"
-          style={styles.textBusca}
-          value={busca}
-          onChangeText={setBusca}
-        />
+    <View style={styles.container}>
+      <Text style={styles.titulo}>Produtos</Text>
 
-        <TouchableOpacity
-          style={styles.buttonNew}
-          onPress={() => navigation.navigate("NovoProduto")}
-        >
-          <Text style={styles.textButtonNew}>Novo +</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        style={styles.botaoAdicionar}
+        onPress={() => setModalAdicionar(true)}
+      >
+        <Text style={styles.botaoTexto}>+ Novo Produto</Text>
+      </TouchableOpacity>
 
-      {/* LISTA */}
       {loading ? (
-        <Text style={styles.loading}>Carregando produtos...</Text>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#FFF" />
+          <Text style={styles.loadingTexto}>Carregando produtos...</Text>
+        </View>
       ) : (
         <FlatList
-          data={produtosFiltrados}
+          data={produtos}
           keyExtractor={(item) => String(item.id_produto)}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 15 }}
           renderItem={({ item }) => (
             <View style={styles.card}>
-              {/* IMAGEM */}
-              {item.vinculo_imagem && (
-                <Image
-                  source={{ uri: item.vinculo_imagem }}
-                  style={styles.image}
-                />
-              )}
+              
+              {/* CONTAINER DA IMAGEM */}
+              <View style={styles.imagemContainer}>
+                {item.vinculo_imagem ? (
+                  <Image source={{ uri: item.vinculo_imagem }} style={styles.image} />
+                ) : (
+                  <Text style={styles.semImagem}>Sem Foto</Text>
+                )}
+              </View>
 
-              {/* NOME */}
-              <Text style={styles.nomeProduto}>
-                {item.nome_produto}
-              </Text>
-
-              {/* PREÇO */}
-              <Text style={styles.preco}>
-                R$ {Number(item.valor_produto).toFixed(2).replace(".", ",")}
-              </Text>
-
-              {/* CATEGORIA */}
-              <Text style={styles.categoria}>
-                {item.nome_categoria
-                  ? item.nome_categoria
-                  : `Categoria #${item.id_categoria}`}
-              </Text>
-
-              {/* AÇÕES */}
-              <View style={styles.acoesContainer}>
-                <TouchableOpacity
-                  style={styles.buttonQtd}
-                  onPress={() => diminuir(item.id_produto)}
-                >
-                  <Text>-</Text>
-                </TouchableOpacity>
-
-                <Text style={styles.quantidade}>
-                  {quantidades[item.id_produto] || 1}
+              {/* DADOS DO PRODUTO */}
+              <View style={styles.infoContainer}>
+                <Text style={styles.nome} numberOfLines={1}>{item.nome_produto}</Text>
+                <Text style={styles.preco}>
+                  R$ {Number(item.valor_produto).toFixed(2).replace(".", ",")}
                 </Text>
+                <Text style={styles.categoria}>
+                  {item.nome_categoria ? item.nome_categoria : `Categoria #${item.id_categoria}`}
+                </Text>
+              </View>
 
+              {/* BOTÕES DE AÇÃO */}
+              <View style={styles.acoes}>
                 <TouchableOpacity
-                  style={styles.buttonQtd}
-                  onPress={() => aumentar(item.id_produto)}
+                  style={styles.botaoEditar}
+                  onPress={() => {
+                    preencherFormulario(item);
+                    setModalEditar(true);
+                  }}
                 >
-                  <Text>+</Text>
+                  <Text style={styles.textoBotaoAcao}>Editar</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.buttonEdit}
-                  onPress={() =>
-                    navigation.navigate("NovoProduto", {
-                      produto: item,
-                    })
-                  }
+                  style={styles.botaoExcluirAcao}
+                  onPress={() => {
+                    setProdutoSelecionado(item);
+                    setModalExcluir(true);
+                  }}
                 >
-                  <Text style={styles.textButtons}>Editar</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.buttonExcluir}
-                  onPress={() => excluirProduto(item.id_produto)}
-                >
-                  <Text style={styles.textButtons}>Excluir</Text>
+                  <Text style={styles.textoBotaoAcao}>Excluir</Text>
                 </TouchableOpacity>
               </View>
+
             </View>
           )}
         />
       )}
+
+      {/* MODAL: ADICIONAR PRODUTO */}
+      <Modal visible={modalAdicionar} transparent animationType="slide">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Novo Produto</Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Nome do produto"
+              value={nomeProduto}
+              onChangeText={setNomeProduto}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Preço (Ex: 4.50)"
+              keyboardType="numeric"
+              value={valorProduto}
+              onChangeText={setValorProduto}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="ID da Categoria"
+              keyboardType="numeric"
+              value={idCategoria}
+              onChangeText={setIdCategoria}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="URL da Imagem (Opcional)"
+              value={vinculoImagem}
+              onChangeText={setVinculoImagem}
+            />
+
+            <TouchableOpacity style={styles.botaoConfirmar} onPress={adicionarProduto}>
+              <Text style={styles.botaoTexto}>Salvar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => { setModalAdicionar(false); limparFormulario(); }}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL: EDITAR PRODUTO */}
+      <Modal visible={modalEditar} transparent animationType="slide">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Editar Produto</Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Nome do produto"
+              value={nomeProduto}
+              onChangeText={setNomeProduto}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Preço"
+              keyboardType="numeric"
+              value={valorProduto}
+              onChangeText={setValorProduto}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="ID da Categoria"
+              keyboardType="numeric"
+              value={idCategoria}
+              onChangeText={setIdCategoria}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="URL da Imagem"
+              value={vinculoImagem}
+              onChangeText={setVinculoImagem}
+            />
+
+            <TouchableOpacity style={styles.botaoConfirmar} onPress={editarProduto}>
+              <Text style={styles.botaoTexto}>Salvar Alterações</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => { setModalEditar(false); limparFormulario(); }}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 🔹 MODAL: CONFIRMAR EXCLUSÃO */}
+      <Modal visible={modalExcluir} transparent animationType="fade">
+        <View style={styles.modal}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Confirmar Exclusão</Text>
+            
+            <Text style={styles.textoConfirmacao}>
+              Tem certeza que deseja excluir o produto{" "}
+              <Text style={{ fontWeight: "bold" }}>{produtoSelecionado?.nome_produto}</Text>?
+            </Text>
+
+            <TouchableOpacity style={styles.botaoExcluir} onPress={excluirProduto}>
+              <Text style={styles.botaoTexto}>Sim, Excluir</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => { setModalExcluir(false); limparFormulario(); }}>
+              <Text style={styles.cancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
 
-/* ================== STYLES ================== */
-
 const styles = StyleSheet.create({
-  topo: {
-    padding: 15,
-    backgroundColor: "#FFF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  container: {
+    flex: 1,
+    backgroundColor: "#2B1E22",
+    paddingHorizontal: 15,
+    paddingTop: 20,
   },
-  textBusca: {
-    backgroundColor: "#EEE",
-    borderRadius: 10,
-    padding: 12,
-    width: "70%",
-  },
-  buttonNew: {
-    backgroundColor: "#1976D2",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  textButtonNew: {
+  titulo: {
     color: "#FFF",
+    fontSize: 28,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 15,
+  },
+  botaoAdicionar: {
+    backgroundColor: "#2E7D32",
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 15,
+  },
+  botaoTexto: {
+    color: "#FFF",
+    textAlign: "center",
     fontWeight: "bold",
   },
-  loading: {
-    textAlign: "center",
-    marginTop: 20,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingTexto: {
+    color: "#FFF",
+    marginTop: 10,
   },
   card: {
-    backgroundColor: "#FFF",
+    backgroundColor: "#F4EDEB",
     borderRadius: 15,
-    padding: 20,
-    marginBottom: 15,
-    elevation: 2,
-  },
-  image: {
-    width: 120,
-    height: 120,
-    resizeMode: "contain",
-    alignSelf: "center",
-    marginBottom: 10,
-  },
-  nomeProduto: {
-    fontSize: 18,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  preco: {
-    fontSize: 16,
-    textAlign: "center",
-    marginVertical: 5,
-  },
-  categoria: {
-    textAlign: "center",
-    color: "#2E7D32",
-    fontWeight: "bold",
-    marginBottom: 10,
-  },
-  acoesContainer: {
+    padding: 12,
+    marginBottom: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  buttonQtd: {
-    backgroundColor: "#EEE",
-    padding: 8,
-    borderRadius: 5,
+  imagemContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    backgroundColor: "#DDD",
+    justifyContent: "center",
+    alignItems: "center",
+    overflow: "hidden",
   },
-  quantidade: {
+  image: {
+    width: "100%",
+    height: "100%",
+    resizeMode: "cover",
+  },
+  semImagem: {
+    fontSize: 10,
+    color: "#777",
     fontWeight: "bold",
-    marginHorizontal: 6,
   },
-  buttonEdit: {
+  infoContainer: {
+    flex: 1,
+    marginLeft: 12,
+    justifyContent: "center",
+  },
+  nome: {
+    color: "#3A2D32",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  preco: {
+    color: "#2E7D32",
+    fontSize: 15,
+    fontWeight: "bold",
+    marginTop: 2,
+  },
+  categoria: {
+    color: "#776A6E",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  acoes: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  botaoEditar: {
     backgroundColor: "#F9A825",
-    paddingHorizontal: 12,
     paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: 8,
+    justifyContent: "center",
   },
-  buttonExcluir: {
+  botaoExcluirAcao: {
     backgroundColor: "#C62828",
-    paddingHorizontal: 12,
     paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: 8,
+    justifyContent: "center",
   },
-  textButtons: {
+  textoBotaoAcao: {
     color: "#FFF",
     fontWeight: "bold",
+    fontSize: 13,
+  },
+  modal: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalContent: {
+    backgroundColor: "#FFF",
+    width: "85%",
+    padding: 20,
+    borderRadius: 12,
+  },
+  modalTitulo: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 12,
+    color: "#3A2D32",
+    textAlign: "center",
+  },
+  textoConfirmacao: {
+    fontSize: 15,
+    color: "#555",
+    textAlign: "center",
+    marginBottom: 20,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#CCC",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+    color: "#3A2D32",
+  },
+  botaoConfirmar: {
+    backgroundColor: "#2E7D32",
+    padding: 12,
+    borderRadius: 8,
+  },
+  botaoExcluir: {
+    backgroundColor: "#C62828",
+    padding: 12,
+    borderRadius: 8,
+  },
+  cancelar: {
+    textAlign: "center",
+    marginTop: 15,
+    color: "#555",
+    fontWeight: "500",
   },
 });
